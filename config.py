@@ -1,5 +1,3 @@
-from functools import cache
-
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -22,8 +20,8 @@ class Settings(BaseSettings):
 
     sandbox_image: str
     sandbox_index_url: str
-    # empty unless the index uses an own certificate
-    sandbox_insecure_host: str
+    # true if the index uses an own certificate
+    sandbox_index_insecure: bool
     # IP:port for http and https traffic; empty for none
     sandbox_proxy: str = ""
     # MiB
@@ -43,6 +41,4 @@ class Settings(BaseSettings):
     sandbox_max_files: int
 
 
-@cache
-def get_settings() -> Settings:
-    return Settings()  # pyright: ignore[reportCallIssue]
+settings = Settings()  # pyright: ignore[reportCallIssue]

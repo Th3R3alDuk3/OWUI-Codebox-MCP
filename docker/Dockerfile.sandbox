@@ -7,11 +7,17 @@ ENV PYTHONUNBUFFERED=1 \
     UV_SYSTEM_PYTHON=1 \
     UV_NO_CACHE=1
 
-# Pango/HarfBuzz: WeasyPrint deps. Noto: the base image has no CJK and no emoji.
+# Pango/HarfBuzz: WeasyPrint deps. Cairo: CairoSVG dep. Noto: the base image
+# has no CJK and no emoji. The programs are called by graphviz, pytesseract,
+# for audio conversion (ffmpeg) and for Office-to-PDF conversion (soffice).
+# An offline mirror serves expired package lists.
 RUN apt-get update -o Acquire::Check-Valid-Until=false \
     && apt-get install -y --no-install-recommends \
-        libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 \
+        libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 libcairo2 \
         fonts-dejavu fonts-liberation fonts-noto-cjk fonts-noto-color-emoji \
+        graphviz ffmpeg \
+        tesseract-ocr tesseract-ocr-deu tesseract-ocr-eng \
+        libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui \
     && rm -rf /var/lib/apt/lists/*
 
 RUN uv pip install --compile-bytecode \
@@ -19,19 +25,23 @@ RUN uv pip install --compile-bytecode \
     ipykernel \
     # data & math
     numpy pandas polars pyarrow duckdb scipy sympy statsmodels scikit-learn \
-    # plotting
-    matplotlib seaborn plotly \
-    # images & vision
-    pillow imageio opencv-python-headless \
+    # plotting & diagrams
+    matplotlib seaborn plotly squarify graphviz pydot schemdraw \
+    # images, vision & vector graphics
+    pillow pillow-heif imageio opencv-python-headless scikit-image cairosvg vtracer \
+    # audio
+    soundfile librosa pedalboard pyloudnorm noisereduce pysilero-vad \
     # office / document formats
-    openpyxl xlsxwriter xlrd python-docx python-pptx \
-    pypdf pdfplumber pymupdf reportlab weasyprint \
+    openpyxl xlsxwriter fastexcel python-calamine \
+    python-docx python-pptx extract-msg icalendar striprtf \
+    pypdf pdfplumber pymupdf reportlab weasyprint fpdf2 pytesseract \
     # parsing
-    beautifulsoup4 lxml \
+    beautifulsoup4 lxml markdownify xmltodict \
     # misc
-    pyyaml tabulate markdown jinja2 networkx tqdm rapidfuzz qrcode wordcloud
+    pyyaml tabulate markdown jinja2 networkx tqdm rapidfuzz qrcode python-barcode \
+    wordcloud py7zr
 
 # Warm matplotlib's font cache; the other imports check the system libraries.
-RUN python -c "import matplotlib.pyplot, weasyprint, cv2, fitz"
+RUN python -c "import matplotlib.pyplot, weasyprint, cairosvg, cv2, fitz"
 
 WORKDIR /sandbox

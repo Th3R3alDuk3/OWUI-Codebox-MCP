@@ -3,11 +3,9 @@ from fastmcp.server.auth.providers.jwt import JWTVerifier
 from fastmcp.server.dependencies import get_access_token
 from fastmcp.server.middleware.rate_limiting import RateLimitingMiddleware
 
-from config import get_settings
+from config import settings
 from services.session import session_lifespan
 from tools import TOOLS
-
-settings = get_settings()
 
 INSTRUCTIONS = "Runs Python in isolated microVMs."
 

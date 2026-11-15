@@ -1,18 +1,9 @@
 from pydantic import BaseModel, Field
 
 
-class InstalledPackage(BaseModel):
-    name: str = Field(
-        description="Package name as used in `packages`.",
-    )
-    version: str = Field(
-        description="Installed version.",
-    )
-
-
 class PackageList(BaseModel):
-    packages: list[InstalledPackage] = Field(
-        description="Packages preinstalled in the sandbox image.",
+    packages: dict[str, str] = Field(
+        description="Packages preinstalled in the sandbox image, name to version.",
     )
 
 

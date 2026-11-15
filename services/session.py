@@ -1,19 +1,17 @@
-from asyncio import CancelledError, Lock, Semaphore, create_task, shield, sleep
+from asyncio import CancelledError, Semaphore, create_task, shield, sleep
 from collections.abc import AsyncGenerator
 from contextlib import AsyncExitStack, asynccontextmanager, suppress
 from dataclasses import dataclass, field
 from time import monotonic
-from weakref import WeakValueDictionary
 
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from fastmcp.utilities.logging import get_logger
 from microsandbox import Job, MicrosandboxError, Sandbox
 
-from config import get_settings
+from config import settings
 from services.sandbox import boot_sandbox
 
-_settings = get_settings()
 logger = get_logger(__name__)
 
 
@@ -32,9 +30,9 @@ class Session:
 # One session per user, keyed by user ID.
 _sessions: dict[str, Session] = {}
 
-# Exists only while a call of the user holds it.
-_user_locks: WeakValueDictionary[str, Lock] = WeakValueDictionary()
-_server_slots = Semaphore(_settings.max_concurrent_sandboxes)
+# Users with a call in progress.
+_busy_users: set[str] = set()
+_server_slots = Semaphore(settings.max_concurrent_sandboxes)
 
 
 @asynccontextmanager
@@ -53,14 +51,13 @@ async def use_session(
     user_id: str,
 ) -> AsyncGenerator[Session]:
 
-    lock = _user_locks.setdefault(user_id, Lock())
-
-    # The acquire fast path never suspends, so this cannot race the acquire.
-    if lock.locked():
+    if user_id in _busy_users:
         raise ToolError(
             "Another run of this user is still going. Wait for it to finish.")
 
-    async with lock:
+    _busy_users.add(user_id)
+
+    try:
 
         session = _sessions.get(user_id)
 
@@ -88,12 +85,15 @@ async def use_session(
             logger.warning("session %s: %s", user_id, error)
             raise ToolError(
                 "The sandbox failed during this call, usually because the "
-                f"session reached its {_settings.sandbox_max_duration:.0f}s "
+                f"session reached its {settings.sandbox_max_duration:.0f}s "
                 "limit. Then variables and files are lost and the next call "
                 "starts a new session."
             ) from error
         finally:
             session.idle_since = monotonic()
+
+    finally:
+        _busy_users.remove(user_id)
 
 
 async def close_session(
@@ -115,8 +115,8 @@ async def _reap_sessions() -> None:
         await sleep(1)
         for user_id, session in list(_sessions.items()):
             idle = monotonic() - session.idle_since
-            if idle > _settings.sandbox_idle_timeout \
-                and user_id not in _user_locks:
+            if idle > settings.sandbox_idle_timeout \
+                and user_id not in _busy_users:
                 await close_session(user_id)
 
 

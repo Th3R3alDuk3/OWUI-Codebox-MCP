@@ -1,7 +1,9 @@
 from asyncio import Lock, get_running_loop, timeout_at
 from contextlib import suppress
+from json import loads
 from pathlib import Path
 from time import monotonic
+from typing import Annotated
 
 from fastmcp.dependencies import CurrentAccessToken, TokenClaim
 from fastmcp.exceptions import ToolError
@@ -10,14 +12,13 @@ from fastmcp.tools import ToolResult, tool
 from fastmcp.utilities.logging import get_logger
 from fastmcp.utilities.types import Image
 from mcp.types import TextContent
-from microsandbox import ExecEventType, JobError
-from pydantic import Field, TypeAdapter
+from microsandbox import ExecEventType, FilesystemError, JobError
+from pydantic import Field
 from rich.text import Text
 
-from config import get_settings
+from config import settings
 from models.python import (
     InputFile,
-    InstalledPackage,
     OutputFile,
     PackageList,
     RunResult,
@@ -33,13 +34,12 @@ from services.sandbox import (
 )
 from services.session import server_slot, use_session
 
-_settings = get_settings()
 logger = get_logger(__name__)
 
 
 # The image is fixed for the process lifetime, so one listing serves all calls.
 _packages_lock = Lock()
-_packages_cache: list[InstalledPackage] | None = None
+_packages_cache: dict[str, str] | None = None
 
 
 @tool(
@@ -59,9 +59,10 @@ async def list_python_packages() -> PackageList:
                     "pip", "list", "--format=json"
                 ])
 
-            _packages_cache = TypeAdapter(
-                list[InstalledPackage]
-            ).validate_json(output.stdout_bytes)
+            _packages_cache = {
+                package["name"]: package["version"]
+                for package in loads(output.stdout_bytes)
+            }
 
     return PackageList(packages=_packages_cache)
 
@@ -70,7 +71,7 @@ def _clip(
     stream: bytearray,
 ) -> str:
 
-    limit = _settings.sandbox_max_output
+    limit = settings.sandbox_max_output
     # UTF-8 needs at most 4 bytes per character; the rest is never decoded.
     tail = stream[-4 * limit:]
     plain = Text.from_ansi(tail.decode(errors="replace")).plain
@@ -87,8 +88,8 @@ def _clip(
         "Run Python in a Jupyter kernel inside an isolated microVM and return "
         "stdout, stderr and the exit code. The working directory is "
         f"'{WORK_DIR}'. Runs, package installs included, are killed after "
-        f"{_settings.sandbox_exec_timeout:.0f}s and only the last "
-        f"{_settings.sandbox_max_output:,} characters of each stream are returned, "
+        f"{settings.sandbox_exec_timeout:.0f}s and only the last "
+        f"{settings.sandbox_max_output:,} characters of each stream are returned, "
         "so print summaries, not whole datasets. Exit code -1 means the run "
         "printed too much and the kernel restarted, losing its variables.\n\n"
         "The sandbox reaches only its package index: packages come from "
@@ -100,8 +101,8 @@ def _clip(
         "link `[name](path)`.\n\n"
         "Each call runs `code` as the next cell in the user's kernel; "
         "variables, imports, packages and files carry over until it has been "
-        f"idle for {_settings.sandbox_idle_timeout:.0f}s, and for at most "
-        f"{_settings.sandbox_max_duration:.0f}s in total. A result with "
+        f"idle for {settings.sandbox_idle_timeout:.0f}s, and for at most "
+        f"{settings.sandbox_max_duration:.0f}s in total. A result with "
         "`new_session` true started without them, so redo what the task "
         "still needs.\n\n"
         "Viewing images is expensive and they stay in the chat's context, so "
@@ -114,39 +115,39 @@ def _clip(
     output_schema=RunResult.model_json_schema(),
 )
 async def run_python(
-    code: str = Field(
+    code: Annotated[str, Field(
         description="Python code; the value of its last expression is printed.",
-    ),
-    packages: list[str] = Field(
+    )],
+    packages: Annotated[list[str], Field(
         default_factory=list,
         description=(
             "Requirement specifiers to install; prebuilt wheels only, "
             "preinstalled ones are skipped."
         ),
-    ),
-    input_files: list[InputFile] = Field(
+    )],
+    input_files: Annotated[list[InputFile], Field(
         default_factory=list,
-        max_length=_settings.sandbox_max_files,
+        max_length=settings.sandbox_max_files,
         description=(
             "Files the user attached, copied in before the run. "
             "Never invent an ID."
         ),
-    ),
-    output_files: list[str] = Field(
+    )],
+    output_files: Annotated[list[str], Field(
         default_factory=list,
-        max_length=_settings.sandbox_max_files,
+        max_length=settings.sandbox_max_files,
         description=f"Paths of files for the user, e.g. ['{WORK_DIR}/plot.png'].",
-    ),
-    view_images: list[str] = Field(
+    )],
+    view_images: Annotated[list[str], Field(
         default_factory=list,
         max_length=3,
         description=(
             "Images the code wrote that you must see yourself; PNG, JPEG, GIF "
             "or WebP up to 5 MB."
         ),
-    ),
-    token: AccessToken = CurrentAccessToken(),
-    user_id: str = TokenClaim("sub"),
+    )],
+    token: Annotated[AccessToken, CurrentAccessToken()],
+    user_id: Annotated[str, TokenClaim("sub")],
 ) -> ToolResult:
 
     async with use_session(user_id) as session:
@@ -176,7 +177,7 @@ async def run_python(
             ], stdin=b"")
 
         # Installs count against the run's limit.
-        deadline = get_running_loop().time() + _settings.sandbox_exec_timeout
+        deadline = get_running_loop().time() + settings.sandbox_exec_timeout
 
         if packages:
 
@@ -188,7 +189,7 @@ async def run_python(
             except TimeoutError as error:
                 raise ToolError(
                     "Installing the packages timed out after "
-                    f"{_settings.sandbox_exec_timeout:.0f}s. Request fewer or "
+                    f"{settings.sandbox_exec_timeout:.0f}s. Request fewer or "
                     "smaller packages."
                 ) from error
 
@@ -209,7 +210,7 @@ async def run_python(
                 data = await download_file(
                     file_id=input_file.id,
                     owui_token=owui_token,
-                    max_size=_settings.sandbox_max_file_size,
+                    max_size=settings.sandbox_max_file_size,
                 )
             except RuntimeError as error:
                 raise ToolError(
@@ -218,15 +219,15 @@ async def run_python(
                     "attached."
                 ) from error
 
-            if len(data) > _settings.sandbox_max_file_size:
+            if len(data) > settings.sandbox_max_file_size:
                 raise ToolError(
                     f"Input file '{input_file.id}' exceeds the limit of "
-                    f"{_settings.sandbox_max_file_size:,} bytes."
+                    f"{settings.sandbox_max_file_size:,} bytes."
                 )
 
             try:
                 await write_file(session.sandbox, input_file.path, data)
-            except Exception as error:
+            except (ValueError, FilesystemError) as error:
                 raise ToolError(
                     f"Could not copy '{input_file.path}' into the sandbox. "
                     f"The path must be a file under {WORK_DIR}."
@@ -263,7 +264,7 @@ async def run_python(
 
                         printed = len(stdout) + len(stderr)
 
-                        if printed > _settings.sandbox_max_file_size:
+                        if printed > settings.sandbox_max_file_size:
                             break
                 finally:
                     # Ends a timed-out or flooding run; after exit, `kill` raises.
@@ -277,7 +278,7 @@ async def run_python(
         except TimeoutError as error:
             raise ToolError(
                 f"Execution timed out after "
-                f"{_settings.sandbox_exec_timeout:.0f}s, package installs "
+                f"{settings.sandbox_exec_timeout:.0f}s, package installs "
                 "included; the kernel restarts, so variables are lost, files "
                 "remain. Make the code faster, or split the work across calls."
             ) from error
@@ -296,13 +297,13 @@ async def run_python(
                     data = await read_file(
                         session.sandbox,
                         output_file_path,
-                        _settings.sandbox_max_file_size,
+                        settings.sandbox_max_file_size,
                     )
-                except Exception as error:
+                except (ValueError, FilesystemError) as error:
                     raise ToolError(
                         f"'{output_file_path}' cannot be returned. It must be "
                         f"a regular file under {WORK_DIR} that the code wrote, "
-                        f"at most {_settings.sandbox_max_file_size:,} bytes."
+                        f"at most {settings.sandbox_max_file_size:,} bytes."
                     ) from error
 
                 file_name = Path(output_file_path).name
@@ -336,7 +337,7 @@ async def run_python(
                         raise ValueError("not an image format models accept")
                     # Model APIs reject larger images.
                     data = await read_file(session.sandbox, image_path, 5 * 2**20)
-                except Exception as error:
+                except (ValueError, FilesystemError) as error:
                     raise ToolError(
                         f"'{image_path}' cannot be viewed. It must be a PNG, "
                         f"JPEG, GIF or WebP file under {WORK_DIR} that the code "

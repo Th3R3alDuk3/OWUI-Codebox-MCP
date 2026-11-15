@@ -1,8 +1,6 @@
 from httpx2 import AsyncClient, HTTPStatusError, RequestError, Response
 
-from config import get_settings
-
-_settings = get_settings()
+from config import settings
 
 _REQUEST_TIMEOUT_SECONDS = 60.0
 
@@ -14,7 +12,7 @@ _FILE_UPLOAD_PATH = "/api/v1/files/?process=false"
 
 # Shared, so calls reuse connections.
 _client = AsyncClient(
-    base_url=_settings.owui_base_url,
+    base_url=settings.owui_base_url,
     timeout=_REQUEST_TIMEOUT_SECONDS,
 )
 

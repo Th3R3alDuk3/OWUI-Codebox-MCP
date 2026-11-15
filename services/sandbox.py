@@ -24,9 +24,8 @@ from microsandbox import (
 )
 from microsandbox.types import DnsConfig
 
-from config import get_settings
+from config import settings
 
-_settings = get_settings()
 logger = get_logger(__name__)
 
 WORK_DIR = "/sandbox"
@@ -38,7 +37,7 @@ KERNEL_CLIENT = (Path(__file__).parent / "kernel_client.py").read_text()
 @cache
 def _network() -> Network:
 
-    url = urlsplit(_settings.sandbox_index_url)
+    url = urlsplit(settings.sandbox_index_url)
     host = url.hostname or ""
     port = url.port or (443 if url.scheme == "https" else 80)
 
@@ -53,13 +52,13 @@ def _network() -> Network:
         tls=TlsConfig(
             intercepted_ports=(443, port) if url.scheme == "https" else (443,),
             scoped_verify_upstream=(ScopedVerifyUpstream(
-                host, not _settings.sandbox_insecure_host),
+                host, not settings.sandbox_index_insecure),
             ),
         ),
         # Unknown names already fail at DNS; this covers other ports and IP literals.
         http=HttpConfig(network_deny_message=(
             "Blocked by the sandbox network policy; only "
-            f"{_settings.sandbox_index_url} is reachable.")),
+            f"{settings.sandbox_index_url} is reachable.")),
     )
 
 
@@ -71,19 +70,19 @@ async def boot_sandbox() -> AsyncGenerator[Sandbox]:
     try:
         sandbox = await Sandbox.create(
             name,
-            image=_settings.sandbox_image,
-            memory=_settings.sandbox_memory,
-            cpus=_settings.sandbox_cpus,
+            image=settings.sandbox_image,
+            memory=settings.sandbox_memory,
+            cpus=settings.sandbox_cpus,
             workdir=WORK_DIR,
             security=SecurityProfile.RESTRICTED,
             nested_virt=False,
-            max_duration=_settings.sandbox_max_duration,
+            max_duration=settings.sandbox_max_duration,
             ephemeral=True,
-            env={"UV_DEFAULT_INDEX": _settings.sandbox_index_url},
+            env={"UV_DEFAULT_INDEX": settings.sandbox_index_url},
             network=_network(),
             proxy=(  # pyright: ignore[reportCallIssue]
-                OutboundProxy.http_connect(_settings.sandbox_proxy)
-                if _settings.sandbox_proxy else None
+                OutboundProxy.http_connect(settings.sandbox_proxy)
+                if settings.sandbox_proxy else None
             ),
         )
     except Exception as error:

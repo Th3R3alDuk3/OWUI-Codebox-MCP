@@ -55,7 +55,7 @@ Requires a Linux host with **KVM** and Docker.
      --env-file .env \
      owui-codebox-mcp
    docker save owui-codebox-sandbox \
-     | docker exec -i owui-codebox-mcp uv run --no-sync msb load
+     | docker exec -i owui-codebox-mcp msb load
    ```
 
 4. Connect OpenWebUI, signing users in through the same Keycloak realm: add
@@ -78,7 +78,7 @@ Pull the sandbox image beforehand, as a pull on the first tool call can outlast
 the client's tool timeout. `--force` fetches updates.
 
 ```bash
-docker exec owui-codebox-mcp uv run --no-sync msb pull \
+docker exec owui-codebox-mcp msb pull \
   ghcr.io/th3r3alduk3/owui-codebox-sandbox:latest
 ```
 
@@ -94,7 +94,7 @@ PyPI. For an index in the LAN such as Nexus or devpi:
 | Setting | Value |
 |---|---|
 | `SANDBOX_INDEX_URL` | Index URL, by name and not by IP address |
-| `SANDBOX_INSECURE_HOST` | Host name, if the index uses an own certificate |
+| `SANDBOX_INDEX_INSECURE` | `true`, if the index uses an own certificate |
 | `SANDBOX_PROXY` | `IP:port`, if the index is only reachable through an HTTP proxy |
 
 > [!WARNING]

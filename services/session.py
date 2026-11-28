@@ -85,7 +85,7 @@ async def use_session(
             logger.warning("session %s: %s", user_id, error)
             raise ToolError(
                 "The sandbox failed during this call, usually because the "
-                f"session reached its {settings.sandbox_max_duration:.0f}s "
+                f"session reached its {settings.sandbox_max_duration}s "
                 "limit. Then variables and files are lost and the next call "
                 "starts a new session."
             ) from error

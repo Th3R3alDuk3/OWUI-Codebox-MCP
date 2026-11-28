@@ -40,13 +40,16 @@ def _network() -> Network:
     url = urlsplit(settings.sandbox_index_url)
     host = url.hostname or ""
     port = url.port or (443 if url.scheme == "https" else 80)
+    rules = (Rule.allow(destination=Destination.domain(host), port=port),)
+
+    # PyPI serves its files from a second host.
+    if host == "pypi.org":
+        rules += (Rule.allow(
+            destination=Destination.domain("files.pythonhosted.org"), port=443),)
 
     # Deny all but these names; rebind protection would block a LAN index.
     return Network(
-        policy=NetworkPolicy(default_ingress=Action.DENY, rules=(
-            Rule.allow(destination=Destination.domain("files.pythonhosted.org"), port=443),
-            Rule.allow(destination=Destination.domain(host), port=port),
-        )),
+        policy=NetworkPolicy(default_ingress=Action.DENY, rules=rules),
         dns=DnsConfig(rebind_protection=False),
         # Rules by name pass HTTPS only when it is intercepted.
         tls=TlsConfig(
@@ -80,7 +83,7 @@ async def boot_sandbox() -> AsyncGenerator[Sandbox]:
             ephemeral=True,
             env={"UV_DEFAULT_INDEX": settings.sandbox_index_url},
             network=_network(),
-            proxy=(  # pyright: ignore[reportCallIssue]
+            proxy=(
                 OutboundProxy.http_connect(settings.sandbox_proxy)
                 if settings.sandbox_proxy else None
             ),

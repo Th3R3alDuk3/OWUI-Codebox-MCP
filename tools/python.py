@@ -12,7 +12,13 @@ from fastmcp.tools import ToolResult, tool
 from fastmcp.utilities.logging import get_logger
 from fastmcp.utilities.types import Image
 from mcp.types import TextContent
-from microsandbox import ExecEventType, FilesystemError, JobError
+from microsandbox import (
+    ExecEventType,
+    ExecTimeoutError,
+    FilesystemError,
+    JobError,
+    JobState,
+)
 from pydantic import Field
 from rich.text import Text
 
@@ -85,44 +91,39 @@ def _clip(
 @tool(
     name="run_python",
     description=(
-        "Run Python in a Jupyter kernel inside an isolated microVM and return "
-        "stdout, stderr and the exit code. The working directory is "
-        f"'{WORK_DIR}'. Runs, package installs included, are killed after "
-        f"{settings.sandbox_exec_timeout:.0f}s and only the last "
-        f"{settings.sandbox_max_output:,} characters of each stream are returned, "
-        "so print summaries, not whole datasets. Exit code -1 means the run "
-        "printed too much and the kernel restarted, losing its variables.\n\n"
-        "The sandbox reaches only its package index: packages come from "
-        "`packages` and data from `input_files`, never by downloading in the "
-        "code. Files the code writes reach the user only when listed in "
-        "`output_files`, in the same or a later call. Then show each by "
-        "passing the `path` returned for it, not its sandbox path, to "
-        "`display_file` if available; otherwise give the user the Markdown "
-        "link `[name](path)`.\n\n"
-        "Each call runs `code` as the next cell in the user's kernel; "
-        "variables, imports, packages and files carry over until it has been "
-        f"idle for {settings.sandbox_idle_timeout:.0f}s, and for at most "
-        f"{settings.sandbox_max_duration:.0f}s in total. A result with "
-        "`new_session` true started without them, so redo what the task "
-        "still needs.\n\n"
-        "Viewing images is expensive and they stay in the chat's context, so "
-        "`view_images` is the exception: use it only when the user asks or "
-        "the task is impossible without seeing an image, and list as few as "
-        "possible. Do not use it to check your own plots or to show images to "
-        "the user; `output_files` delivers those."
+        "Run `code` as the next cell in the user's Jupyter kernel, inside an "
+        f"isolated microVM with working directory '{WORK_DIR}'. Variables, "
+        "packages and files carry over until the session has been idle for "
+        f"{settings.sandbox_idle_timeout:.0f}s, at most "
+        f"{settings.sandbox_max_duration}s in total; `new_session` true means "
+        "they are gone, so redo what is still needed.\n\n"
+        "Each call, installs included, is killed after "
+        f"{settings.sandbox_exec_timeout:.0f}s. Only the last "
+        f"{settings.sandbox_max_output:,} characters of stdout and of stderr "
+        "are returned, so print summaries. Exit code -1: too much output, the "
+        "kernel restarted and lost its variables.\n\n"
+        "Only the package index is reachable: get packages via `packages` and "
+        "data via `input_files`. Files reach the user only via `output_files`, "
+        "in this or a later call. Then show each by passing the `path` "
+        "returned for it, not its sandbox path, to `display_file` if "
+        "available; otherwise give the user the Markdown link "
+        "`[name](path)`.\n\n"
+        "`view_images` is costly and stays in the chat: use it only when the "
+        "user asks or the task needs you to see an image, never to check "
+        "plots or show images; `output_files` delivers those."
     ),
     # A ToolResult return carries no schema of its own.
     output_schema=RunResult.model_json_schema(),
 )
 async def run_python(
     code: Annotated[str, Field(
-        description="Python code; the value of its last expression is printed.",
+        description="Python code; the last expression's value is printed.",
     )],
     packages: Annotated[list[str], Field(
         default_factory=list,
         description=(
-            "Requirement specifiers to install; prebuilt wheels only, "
-            "preinstalled ones are skipped."
+            "Requirements to install; prebuilt wheels only, preinstalled "
+            "ones are skipped."
         ),
     )],
     input_files: Annotated[list[InputFile], Field(
@@ -142,8 +143,8 @@ async def run_python(
         default_factory=list,
         max_length=3,
         description=(
-            "Images the code wrote that you must see yourself; PNG, JPEG, GIF "
-            "or WebP up to 5 MB."
+            "Images the code wrote that you must see; PNG, JPEG, GIF or WebP "
+            "up to 5 MB."
         ),
     )],
     token: Annotated[AccessToken, CurrentAccessToken()],
@@ -167,7 +168,7 @@ async def run_python(
         kernel = session.kernel
 
         # Boots while packages and input files arrive.
-        if kernel is None or (await kernel.inspect()).state != "running":
+        if kernel is None or (await kernel.inspect()).state != JobState.RUNNING:
             kernel = session.kernel = await session.sandbox.exec_detached("python", [
                 "-m", "ipykernel_launcher", "-f", KERNEL_CONNECTION_FILE,
                 "--InteractiveShell.colors=nocolor",
@@ -182,11 +183,11 @@ async def run_python(
         if packages:
 
             try:
-                async with timeout_at(deadline):
-                    installed = await session.sandbox.exec("uv", [
-                        "pip", "install", "--only-binary=:all:", "--", *packages
-                    ])
-            except TimeoutError as error:
+                # Unlike a cancelled await, the SDK timeout also stops uv.
+                installed = await session.sandbox.exec("uv", [
+                    "pip", "install", "--only-binary=:all:", "--", *packages
+                ], timeout=deadline - get_running_loop().time())
+            except ExecTimeoutError as error:
                 raise ToolError(
                     "Installing the packages timed out after "
                     f"{settings.sandbox_exec_timeout:.0f}s. Request fewer or "

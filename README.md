@@ -148,9 +148,9 @@ so the tool description reserves this for exceptions.
   RAM/vCPU caps. Plan for up to `MAX_CONCURRENT_SANDBOXES` × `SANDBOX_MEMORY`
   of RAM.
 - **Network:** a microVM's policy allows the host and port of
-  `SANDBOX_INDEX_URL` and `files.pythonhosted.org`, both by name, and denies
-  everything else, name resolution included. HTTPS is intercepted, so an
-  allowed host cannot be asked for another site.
+  `SANDBOX_INDEX_URL`, for PyPI also `files.pythonhosted.org`, both by name,
+  and denies everything else, name resolution included. HTTPS is
+  intercepted, so an allowed host cannot be asked for another site.
 - **Disk:** a microVM can write 4 GiB to its own disk (microsandbox default),
   `packages` included; it is removed when the session ends.
 - **Files:** only regular files under `/sandbox` come back.

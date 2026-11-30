@@ -6,6 +6,8 @@ class Settings(BaseSettings):
         env_file=".env",
         env_file_encoding="utf-8",
         extra="ignore",
+        # An empty value counts as unset.
+        env_ignore_empty=True,
     )
 
     jwt_issuer: str
@@ -15,8 +17,10 @@ class Settings(BaseSettings):
 
     max_concurrent_sandboxes: int
 
-    rate_limit_rps: float
-    rate_limit_burst: int
+    # requests per second per user; unset for no limit
+    rate_limit_rps: float | None = None
+    # unset for twice rate_limit_rps
+    rate_limit_burst: int | None = None
 
     sandbox_image: str
     sandbox_index_url: str

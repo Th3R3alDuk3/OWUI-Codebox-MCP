@@ -27,7 +27,7 @@ mcp = FastMCP(
                 if (token := get_access_token()) else "anonymous"
             ),
         ),
-    ],
+    ] if settings.rate_limit_rps else [],
     lifespan=session_lifespan,
     tools=TOOLS,
     mask_error_details=True,

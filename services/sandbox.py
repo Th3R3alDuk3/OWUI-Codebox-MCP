@@ -1,3 +1,4 @@
+from asyncio import timeout
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager, suppress
 from functools import cache
@@ -98,7 +99,14 @@ async def boot_sandbox() -> AsyncGenerator[Sandbox]:
         ) from error
 
     async with sandbox:
-        yield sandbox
+        try:
+            yield sandbox
+        finally:
+            # The SDK's own stop fails on Linux < 5.3.
+            with suppress(Exception):
+                async with timeout(10):
+                    await sandbox.request_stop()
+                    await sandbox.wait_until_stopped()
 
 
 async def write_file(

@@ -18,16 +18,22 @@
 - **Files:** OpenWebUI attachments go in, produced files come back as
   OpenWebUI files with ID and download path.
 - **Closed network:** a microVM reaches only the package index.
+- **Offline toolkit:** besides data, plots, Office and PDF, the model reads
+  text in images, cuts out image backgrounds, speaks, transcribes and builds
+  explainer videos.
 
 ## 🚀 Setup
 
 Requires a Linux host with **KVM** and Docker.
 
 1. Build the images. [Dockerfile.sandbox](docker/Dockerfile.sandbox) lists the
-   preinstalled packages; they are unpinned, so a rebuild updates them.
+   preinstalled packages; they are unpinned, so a rebuild updates them. The
+   build copies the models from `docker/models`, which
+   [fetch-models.sh](docker/fetch-models.sh) fills (about 1 GB).
 
    ```bash
-   docker build -f docker/Dockerfile.sandbox -t owui-codebox-sandbox .
+   docker/fetch-models.sh
+   docker build -f docker/Dockerfile.sandbox -t owui-codebox-sandbox docker
    docker build -f docker/Dockerfile.app -t owui-codebox-mcp .
    ```
 
@@ -83,8 +89,10 @@ docker exec owui-codebox-mcp msb pull \
 ```
 
 `SANDBOX_IMAGE` accepts any OCI reference to an image with `uv` and
-`ipykernel`. Registry credentials, plain-HTTP registries and custom CAs go into
-`~/.microsandbox/config.json` in the `owui-codebox-data` volume.
+`ipykernel`; only this image has the guides in `/opt/guides` that the tool
+description points to. Registry credentials, plain-HTTP registries and
+custom CAs go into `~/.microsandbox/config.json` in the `owui-codebox-data`
+volume.
 
 ### Own package index
 
@@ -106,13 +114,15 @@ has to allow that address and port. Names must still resolve on the server, and
 image pulls bypass the proxy.
 
 Build the sandbox image against the same index. Behind a proxy, add
-`--build-arg HTTPS_PROXY=http://<ip>:<port>`.
+`--build-arg HTTPS_PROXY=http://<ip>:<port>`. Apart from the index, the build
+only needs the apt mirror and `docker/models`, fetched on a machine with
+internet access.
 
 ```bash
 docker build -f docker/Dockerfile.sandbox \
   --build-arg UV_DEFAULT_INDEX=https://nexus.example.com/repository/pypi/simple \
   --build-arg UV_INSECURE_HOST=nexus.example.com \
-  -t owui-codebox-sandbox .
+  -t owui-codebox-sandbox docker
 ```
 
 For the server image, set the index in the `[tool.uv]` block of
@@ -134,6 +144,24 @@ gone.
 `view_images` shows the model up to three images and needs a vision model.
 Images stay in the chat's context and are sent again with every later message,
 so the tool description reserves this for exceptions.
+
+## 🧰 Sandbox image
+
+[Dockerfile.sandbox](docker/Dockerfile.sandbox) preinstalls packages for data,
+plots and diagrams, images, Office documents and PDFs. For text in images,
+background removal, speech and explainer videos, all offline, the tool
+description points the model to a guide in `/opt/guides`:
+
+| Guide | Covers | With |
+|---|---|---|
+| [ocr.md](docker/guides/ocr.md) | Text in photos, screenshots and scans; searchable PDFs | [RapidOCR](https://github.com/RapidAI/RapidOCR) with its PP-OCR models (Apache-2.0), Tesseract |
+| [image.md](docker/guides/image.md) | Removing an image's background | [rembg](https://github.com/danielgatis/rembg) (MIT) with the [IS-Net](https://github.com/xuebinqin/DIS) model isnet-general-use (Apache-2.0) |
+| [audio.md](docker/guides/audio.md) | Speech in 31 languages, transcription in 25, who spoke when | [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) with [Supertonic 3](https://huggingface.co/Supertone/supertonic-3) (OpenRAIL-M), [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (CC-BY-4.0), Silero VAD, pyannote and TitaNet |
+| [video.md](docker/guides/video.md) | Explainer videos from narrated HTML scenes, without a video model | Headless Chromium through Playwright, ffmpeg |
+
+Speech recognition holds about 1 GiB until the session ends and rendering
+needs another half GiB, so set `SANDBOX_MEMORY` to 3072 for both in one
+session.
 
 ## 🔒 Security & limits
 

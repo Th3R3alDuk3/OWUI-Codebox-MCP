@@ -23,7 +23,7 @@ from pydantic import Field
 from rich.text import Text
 
 from config import settings
-from models.python import (
+from schemas.python import (
     InputFile,
     OutputFile,
     PackageList,
@@ -110,7 +110,11 @@ def _clip(
         "`[name](path)`.\n\n"
         "`view_images` is costly and stays in the chat: use it only when the "
         "user asks or the task needs you to see an image, never to check "
-        "plots or show images; `output_files` delivers those."
+        "plots or show images; `output_files` delivers those.\n\n"
+        "First read the matching guide in /opt/guides: ocr.md for text in "
+        "images or scans, image.md for removing image backgrounds, "
+        "audio.md for speech or audio, audio.md and video.md for explainer "
+        "videos."
     ),
     # A ToolResult return carries no schema of its own.
     output_schema=RunResult.model_json_schema(),

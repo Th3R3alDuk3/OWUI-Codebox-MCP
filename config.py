@@ -35,6 +35,8 @@ class Settings(BaseSettings):
     sandbox_exec_timeout: float
     # seconds; how long a session waits for the next call
     sandbox_idle_timeout: float
+    # seconds; at capacity, a session idle this long gives way
+    sandbox_min_idle: float
     # seconds; lifetime of each microVM
     sandbox_max_duration: int
     # bytes; per file, and for what a run prints

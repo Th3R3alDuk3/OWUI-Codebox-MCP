@@ -5,6 +5,7 @@ from pathlib import Path
 from time import monotonic
 from typing import Annotated
 
+from anyio import CancelScope
 from fastmcp.dependencies import CurrentAccessToken, TokenClaim
 from fastmcp.exceptions import ToolError
 from fastmcp.server.auth import AccessToken
@@ -45,7 +46,7 @@ logger = get_logger(__name__)
 
 # The image is fixed for the process lifetime, so one listing serves all calls.
 _packages_lock = Lock()
-_packages_cache: dict[str, str] | None = None
+_packages_cache: dict[str, str] = {}
 
 
 @tool(
@@ -54,21 +55,20 @@ _packages_cache: dict[str, str] | None = None
 )
 async def list_python_packages() -> PackageList:
 
-    global _packages_cache
-
     async with _packages_lock:
 
-        if _packages_cache is None:
+        if not _packages_cache:
 
-            async with server_slot(), boot_sandbox() as sandbox:
-                output = await sandbox.exec("uv", [
-                    "pip", "list", "--format=json"
-                ])
-
-            _packages_cache = {
-                package["name"]: package["version"]
-                for package in loads(output.stdout_bytes)
-            }
+            # A cancelled listing would leave its microVM running.
+            with CancelScope(shield=True):
+                async with server_slot(), boot_sandbox() as sandbox:
+                    output = await sandbox.exec("uv", [
+                        "pip", "list", "--format=json"
+                    ])
+                _packages_cache.update({
+                    package["name"]: package["version"]
+                    for package in loads(output.stdout_bytes)
+                })
 
     return PackageList(packages=_packages_cache)
 
@@ -274,10 +274,12 @@ async def run_python(
                 finally:
                     # Ends a timed-out or flooding run; after exit, `kill` raises.
                     if not exited:
-                        await run.kill()
-                        # It may still run the cell; the next call starts a new one.
-                        with suppress(JobError):
-                            await kernel.kill()
+                        # Also after a client disconnect.
+                        with CancelScope(shield=True):
+                            await run.kill()
+                            # It may still run the cell; the next call starts a new one.
+                            with suppress(JobError):
+                                await kernel.kill()
                         session.kernel = None
 
         except TimeoutError as error:

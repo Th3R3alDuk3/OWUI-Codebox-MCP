@@ -1,12 +1,13 @@
 [project]
 name = "owui-codebox-mcp"
-version = "0.14.0"
+version = "0.15.0"
 description = "Isolated Python sandboxes for OpenWebUI via MCP."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.13"
 dependencies = [
-    "fastmcp>=4.2.8",
+    "anyio>=4.16.0",
+    "fastmcp>=4.2.9",
     "httpx2>=2.18.1",
     "microsandbox>=0.8.4",
     "pydantic>=2.14.4",

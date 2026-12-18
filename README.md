@@ -70,6 +70,8 @@ Requires a Linux host with **KVM** and Docker.
    OpenWebUI token, so OpenWebUI needs `ENABLE_OAUTH_TOKEN_EXCHANGE=true` and
    `OAUTH_TOKEN_EXCHANGE_TRUSTED_CLIENT_IDS` set to its client ID; Keycloak
    then has to add that client to the token's audience (audience mapper).
+   `ENABLE_BEARER_SESSIONS` must stay on (the default), and with `ENABLE_MFA`
+   set `MFA_ALLOW_OAUTH_BYPASS=true`.
 
 ### Prebuilt images
 

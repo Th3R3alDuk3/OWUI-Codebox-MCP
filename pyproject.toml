@@ -7,9 +7,9 @@ license = "MIT"
 requires-python = ">=3.13"
 dependencies = [
     "anyio>=4.16.0",
-    "fastmcp>=4.2.9",
+    "fastmcp>=4.2.10",
     "httpx2>=2.18.1",
-    "microsandbox>=0.8.4",
+    "microsandbox>=0.8.5",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",
     "rich>=15.0.0",

@@ -5,6 +5,7 @@ ARG UV_INSECURE_HOST
 
 ENV PYTHONUNBUFFERED=1 \
     UV_SYSTEM_PYTHON=1 \
+    UV_PIP_SYSTEM_PYTHON=1 \
     UV_NO_CACHE=1
 
 # Kaleido renders Plotly's static images with this Chromium.
@@ -30,26 +31,32 @@ RUN apt-get update -o Acquire::Check-Valid-Until=false \
 RUN uv pip install --compile-bytecode \
     # kernel for run_python
     ipykernel \
-    # data & math
-    numpy pandas polars pyarrow duckdb scipy sympy statsmodels scikit-learn \
+    # dataframes, arrays & databases
+    numpy pandas polars pyarrow duckdb xarray h5py sqlalchemy \
+    # math, statistics & machine learning
+    scipy sympy statsmodels scikit-learn lightgbm \
+    # xgboost-cpu is xgboost without its CUDA libraries
+    xgboost-cpu \
     # plotting & diagrams
-    matplotlib seaborn plotly kaleido squarify graphviz pydot schemdraw \
-    # images, vision & vector graphics
+    matplotlib seaborn plotly kaleido squarify wordcloud \
+    graphviz pydot networkx schemdraw \
+    # images, vision, vector graphics & QR codes
     pillow pillow-heif imageio opencv-python-headless scikit-image \
-    cairosvg vtracer rembg \
+    cairosvg vtracer rembg qrcode python-barcode \
+    # OCR; onnxruntime also runs rembg
+    pytesseract rapidocr onnxruntime \
     # audio, speech & video
     soundfile librosa pedalboard pyloudnorm noisereduce sherpa-onnx playwright \
-    # office / document formats
+    # spreadsheets
     openpyxl xlsxwriter fastexcel python-calamine \
+    # Word, PowerPoint, mail, calendar, RTF
     python-docx python-pptx extract-msg icalendar striprtf pypandoc \
+    # PDF
     pypdf pdfplumber pymupdf reportlab weasyprint fpdf2 \
-    # OCR
-    pytesseract rapidocr onnxruntime \
-    # parsing
-    beautifulsoup4 lxml markdownify xmltodict \
-    # misc
-    pyyaml tabulate markdown jinja2 networkx tqdm rapidfuzz qrcode python-barcode \
-    wordcloud py7zr
+    # text, markup & parsing
+    beautifulsoup4 lxml xmltodict markdown markdownify pyyaml jinja2 \
+    # utilities
+    tabulate tqdm rapidfuzz py7zr
 
 # Warm matplotlib's font cache and the numba cache of rembg's pymatting; the
 # other imports check the system libraries.

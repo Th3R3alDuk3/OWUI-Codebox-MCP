@@ -15,15 +15,15 @@ ENV BROWSER_PATH=/usr/bin/chromium-headless-shell \
     # The numba cache built into the image stays valid on any CPU.
     NUMBA_CPU_NAME=generic
 
-# Pango/HarfBuzz: WeasyPrint deps. Cairo: CairoSVG dep. Noto: the base image
-# has no CJK and no emoji. Programs, in order: for the graphviz package, audio
-# and video, Playwright and Kaleido, pytesseract, document conversion and
-# Office-to-PDF conversion. An offline mirror serves expired package lists.
+# Pango and HarfBuzz for WeasyPrint, Cairo for CairoSVG. Noto adds CJK and
+# emoji; Carlito and Caladea have the widths of Calibri and Cambria. An
+# offline mirror serves expired package lists.
 RUN apt-get update -o Acquire::Check-Valid-Until=false \
     && apt-get install -y --no-install-recommends \
         libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 libcairo2 \
         fonts-dejavu fonts-liberation fonts-noto-cjk fonts-noto-color-emoji \
-        graphviz ffmpeg chromium-headless-shell \
+        fonts-crosextra-carlito fonts-crosextra-caladea \
+        graphviz ffmpeg chromium-headless-shell poppler-utils 7zip zstd \
         tesseract-ocr tesseract-ocr-deu tesseract-ocr-eng pandoc \
         libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui \
     && rm -rf /var/lib/apt/lists/*
@@ -40,7 +40,7 @@ RUN uv pip install --compile-bytecode \
     # plotting & diagrams
     matplotlib seaborn plotly kaleido squarify wordcloud \
     graphviz pydot networkx schemdraw \
-    # images, vision, vector graphics & QR codes
+    # images, vision, vector graphics, QR codes & barcodes
     pillow pillow-heif imageio opencv-python-headless scikit-image \
     cairosvg vtracer rembg qrcode python-barcode \
     # OCR; onnxruntime also runs rembg
@@ -51,12 +51,14 @@ RUN uv pip install --compile-bytecode \
     openpyxl xlsxwriter fastexcel python-calamine \
     # Word, PowerPoint, mail, calendar, RTF
     python-docx python-pptx extract-msg icalendar striprtf pypandoc \
+    # Office and PDF files to Markdown
+    'markitdown[docx,pptx,xlsx,pdf]' \
     # PDF
-    pypdf pdfplumber pymupdf reportlab weasyprint fpdf2 \
+    pypdf pdfplumber pymupdf pdf2image reportlab weasyprint fpdf2 \
     # text, markup & parsing
     beautifulsoup4 lxml xmltodict markdown markdownify pyyaml jinja2 \
-    # utilities
-    tabulate tqdm rapidfuzz py7zr
+    # utilities & compression
+    tabulate tqdm rapidfuzz py7zr zstandard
 
 # Warm matplotlib's font cache and the numba cache of rembg's pymatting; the
 # other imports check the system libraries.

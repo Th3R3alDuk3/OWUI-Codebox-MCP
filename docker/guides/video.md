@@ -12,8 +12,8 @@ async Playwright API.
    the Web Animations API, timed from the scene's start; transitions and
    timers do not advance. For canvas or scripted drawing, define
    `window.draw(t)` (t in ms) and call it per frame instead. Fonts: DejaVu,
-   Liberation, Noto CJK and Noto Color Emoji. For formulas, save a matplotlib
-   mathtext figure as SVG and inline it.
+   Liberation, Carlito, Caladea, Noto CJK and Noto Color Emoji. For formulas,
+   save a matplotlib mathtext figure as SVG and inline it.
 3. Render frame by frame, seeking every animation, so timing is exact however
    slow the render is:
 

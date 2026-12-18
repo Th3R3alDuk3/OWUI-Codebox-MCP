@@ -18,9 +18,9 @@
 - **Files:** OpenWebUI attachments go in, produced files come back as
   OpenWebUI files with ID and download path.
 - **Closed network:** a microVM reaches only the package index.
-- **Offline toolkit:** besides data, plots, Office and PDF, the model reads
-  text in images, cuts out image backgrounds, speaks, transcribes and builds
-  explainer videos.
+- **Offline toolkit:** besides data, plots, Office, PDF and archives, the
+  model reads text in images, cuts out image backgrounds, speaks, transcribes
+  and builds explainer videos.
 
 ## 🚀 Setup
 
@@ -150,12 +150,14 @@ so the tool description reserves this for exceptions.
 ## 🧰 Sandbox image
 
 [Dockerfile.sandbox](docker/Dockerfile.sandbox) preinstalls packages for data,
-plots and diagrams, images, Office documents and PDFs. For text in images,
-background removal, speech and explainer videos, all offline, the tool
-description points the model to a guide in `/opt/guides`:
+plots and diagrams, images, Office documents, PDFs and archives (ZIP, 7z, tar
+and Zstandard). For documents, text in images, background removal, speech and
+explainer videos, all offline, the tool description points the model to a
+guide in `/opt/guides`:
 
 | Guide | Covers | With |
 |---|---|---|
+| [documents.md](docker/guides/documents.md) | PDF, Word, Excel and PowerPoint files | WeasyPrint, reportlab, openpyxl, python-pptx, LibreOffice |
 | [ocr.md](docker/guides/ocr.md) | Text in photos, screenshots and scans; searchable PDFs | [RapidOCR](https://github.com/RapidAI/RapidOCR) with its PP-OCR models (Apache-2.0), Tesseract |
 | [image.md](docker/guides/image.md) | Removing an image's background | [rembg](https://github.com/danielgatis/rembg) (MIT) with the [IS-Net](https://github.com/xuebinqin/DIS) model isnet-general-use (Apache-2.0) |
 | [audio.md](docker/guides/audio.md) | Speech in 31 languages, transcription in 25, who spoke when | [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) with [Supertonic 3](https://huggingface.co/Supertone/supertonic-3) (OpenRAIL-M), [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (CC-BY-4.0), Silero VAD, pyannote and TitaNet |

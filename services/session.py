@@ -24,7 +24,7 @@ class Session:
     idle_since: float = field(default_factory=monotonic)
     # Started by run_python when needed.
     kernel: Job | None = None
-    # Until a result has told the model.
+    # True until a result has reported the new session.
     new: bool = True
 
 

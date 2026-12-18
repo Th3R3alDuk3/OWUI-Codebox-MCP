@@ -2,6 +2,7 @@ from asyncio import Lock, get_running_loop, timeout_at
 from contextlib import suppress
 from json import loads
 from pathlib import Path
+from re import sub
 from time import monotonic
 from typing import Annotated
 
@@ -80,7 +81,9 @@ def _clip(
     limit = settings.sandbox_max_output
     # UTF-8 needs at most 4 bytes per character; the rest is never decoded.
     tail = stream[-4 * limit:]
-    plain = Text.from_ansi(tail.decode(errors="replace")).plain
+    # Rich empties lines ending in `\r`; `!` output can even end in `\r\r\n`.
+    text = sub(r"\r+\n", "\n", tail.decode(errors="replace"))
+    plain = Text.from_ansi(text).plain
 
     if len(tail) == len(stream) and len(plain) <= limit:
         return plain
@@ -111,7 +114,8 @@ def _clip(
         "`view_images` is costly and stays in the chat: use it only when the "
         "user asks or the task needs you to see an image, never to check "
         "plots or show images; `output_files` delivers those.\n\n"
-        "First read the matching guide in /opt/guides: ocr.md for text in "
+        "First read the matching guide in /opt/guides: documents.md for "
+        "PDF, Word, Excel or PowerPoint files, ocr.md for text in "
         "images or scans, image.md for removing image backgrounds, "
         "audio.md for speech or audio, audio.md and video.md for explainer "
         "videos."
@@ -245,7 +249,7 @@ async def run_python(
         started = monotonic()
 
         try:
-            # The SDK `timeout` ends in a plain exit event, like a crash.
+            # Not the SDK's `timeout`: it ends in a plain exit event, like a crash.
             async with timeout_at(deadline):
 
                 kernel_pid = (await kernel.inspect()).pid
